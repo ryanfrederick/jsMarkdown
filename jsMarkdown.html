@@ -224,6 +224,7 @@
     .md-preview li > ul, .md-preview li > ol { margin: 0.15em 0; }
     .md-preview li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.4em; }
     .md-preview input[type="checkbox"] { margin-right: 6px; }
+    .md-preview input.task-toggle { cursor: pointer; }
     .md-preview a { color: #1d4ed8; }
     .md-preview strong { font-weight: 700; }
     .md-preview del { color: #64748b; }
@@ -4816,7 +4817,67 @@ const MathSupport = (() => {
       return;
     }
     previewBox.innerHTML = sanitizeHTML(marked.parse(md, { gfm: true, breaks: false }));
+    enableTaskCheckboxes(md);
   }
+
+  // ─── Clickable checklist items in the preview ───
+  // Each "- [ ]" / "- [x]" marker in the source (outside fenced code) lines up,
+  // in order, with a task checkbox that marked rendered. If the two lists don't
+  // agree (unusual markup), the checkboxes are left read-only.
+  const TASK_RE = /^((?: {0,3}>[ \t]?)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[([ xX])\](?= )/;
+  function findTaskMarkers(md) {
+    const out = [];
+    let fence = null, pos = 0;
+    for (const line of md.split('\n')) {
+      const body = line.replace(/^(?: {0,3}>[ \t]?)*/, '');
+      const f = /^ {0,3}(`{3,}|~{3,})/.exec(body);
+      if (fence) {
+        if (f && f[1][0] === fence[0] && f[1].length >= fence.length && !body.slice(f[0].length).trim()) fence = null;
+      } else if (f) {
+        fence = f[1];
+      } else {
+        const m = TASK_RE.exec(line);
+        if (m) out.push({ pos: pos + m[1].length + 1, checked: m[2] !== ' ' });
+      }
+      pos += line.length + 1;
+    }
+    return out;
+  }
+  function enableTaskCheckboxes(md) {
+    const boxes = previewBox.querySelectorAll('li > input[type="checkbox"], li > p:first-child > input[type="checkbox"]');
+    if (!boxes.length) return;
+    const markers = findTaskMarkers(md);
+    if (markers.length !== boxes.length ||
+        markers.some((m, i) => m.checked !== boxes[i].checked)) return;
+    boxes.forEach((box, i) => {
+      box.disabled = false;
+      box.classList.add('task-toggle');
+      box.dataset.pos = markers[i].pos;
+      box.title = 'Click to ' + (box.checked ? 'uncheck' : 'check');
+    });
+  }
+  previewBox.addEventListener('change', ev => {
+    const box = ev.target;
+    if (!box.classList || !box.classList.contains('task-toggle')) return;
+    const pos = +box.dataset.pos, v = ta.value;
+    if (!/[ xX]/.test(v[pos] || '')) { renderPreview(); return; }
+    const ch = box.checked ? 'x' : ' ';
+    const { selectionStart: s, selectionEnd: e } = ta;
+    const scroll = previewPane.scrollTop, boxScroll = previewBox.scrollTop;
+    let ok = false;
+    if (view !== 'preview') {          // edit through the textarea so Undo works
+      ta.focus();
+      ta.setSelectionRange(pos, pos + 1);
+      try { ok = document.execCommand('insertText', false, ch); } catch (err) { ok = false; }
+    }
+    if (!ok || ta.value[pos] !== ch) ta.setRangeText(ch, pos, pos + 1);
+    ta.setSelectionRange(s, e);
+    clearTimeout(previewTimer);
+    onChange();
+    clearTimeout(previewTimer);
+    renderPreview();
+    previewPane.scrollTop = scroll; previewBox.scrollTop = boxScroll;
+  });
 
   // Title shown in the title bar. A title the user types wins; when the box is
   // blank, the first heading in the document is used (shown as the placeholder).
