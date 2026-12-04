@@ -5005,7 +5005,7 @@ const MathSupport = (() => {
   const WS_PARENTS = /^(DIV|UL|OL|LI|BLOCKQUOTE|TABLE|THEAD|TBODY|TFOOT|TR)$/;
   const BLOCK_SEL = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote';
   const entityBox = document.createElement('textarea');
-  let srcMap = null;       // { md, items: [{ node, s: [], e: [], math }], byNode: Map }
+  let srcMap = null;       // { md, items: [{ node, s: [], e: [], math }], byNode: Map, cells: Map }
   let pendingSpot = null;  // { el, src }: caret spot that has no text yet (new empty paragraph / item)
   let composing = null;
 
@@ -5068,8 +5068,70 @@ const MathSupport = (() => {
     return m ? idx + m[0].length : cur;
   }
 
+  // Empty table cells have no text to line up, so find where their text would
+  // go in the source: between the cell's pipes, or after the end of a row that
+  // has fewer cells than the header. Result: Map cell → { src, pre, post }
+  // (pre / post: pipes and spaces to add around the typed text).
+  const TABLE_DELIM_RE = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+  function mapEmptyCells(md, table, from, cells) {
+    const lines = [];
+    for (let at = lineStart(md, from); at <= md.length; ) {
+      const end = lineEnd(md, at);
+      lines.push({ s: at, e: end });
+      if (end >= md.length) break;
+      at = end + 1;
+    }
+    let h = -1;
+    for (let i = 0; i + 1 < lines.length; i++) {
+      const L = md.slice(lines[i].s, lines[i].e), D = md.slice(lines[i + 1].s, lines[i + 1].e);
+      if (L.includes('|') && D.includes('-') && TABLE_DELIM_RE.test(D)) { h = i; break; }
+    }
+    if (h < 0) return;
+    const rowLines = [lines[h]];
+    for (let i = h + 2; i < lines.length && rowLines.length < table.rows.length; i++) {
+      if (!/[^ \t>]/.test(md.slice(lines[i].s, lines[i].e))) break;
+      rowLines.push(lines[i]);
+    }
+    Array.from(table.rows).forEach((tr, ri) => {
+      const ln = rowLines[ri];
+      if (!ln) return;
+      // Split the row into cells at unescaped pipes
+      let a = ln.s + md.slice(ln.s, ln.e).match(/^[ \t>]*/)[0].length;
+      let b = ln.e;
+      while (b > a && /[ \t]/.test(md[b - 1])) b--;
+      const lead = md[a] === '|';
+      if (lead) a++;
+      const segs = [];
+      let segStart = a;
+      for (let j = a; j < b; j++) {
+        if (md[j] === '\\') { j++; continue; }
+        if (md[j] === '|') { segs.push([segStart, j]); segStart = j + 1; }
+      }
+      const trail = segStart === b && segs.length > 0 && md[b - 1] === '|';
+      if (!trail) segs.push([segStart, b]);
+      Array.from(tr.cells).forEach((cell, k) => {
+        if (cell.textContent.trim() || cell.querySelector('img, input, ' + MATH_SEL)) return;
+        let spot;
+        if (k < segs.length) {
+          const [x, y] = segs[k];
+          if (/\S/.test(md.slice(x, y))) return;          // source holds something that shows no text
+          spot = { src: x < y ? x + 1 : x, pre: x < y ? '' : ' ', post: y - x > 1 ? '' : ' ' };
+        } else {
+          const gap = ' |'.repeat(k - segs.length);
+          spot = trail ? { src: b, pre: gap + ' ', post: ' |' } : { src: b, pre: gap + ' | ', post: '' };
+        }
+        if (!cell.firstChild) cell.appendChild(document.createElement('br'));   // so the caret can go in
+        cells.set(cell, spot);
+      });
+    });
+  }
+  function emptyCellSpot(node) {
+    const cell = srcMap && srcMap.cells && elOf(node).closest('td, th');
+    return cell ? srcMap.cells.get(cell) || null : null;
+  }
+
   function buildSourceMap(md) {
-    const items = [], byNode = new Map();
+    const items = [], byNode = new Map(), cells = new Map();
     let cur = 0;
     (function walk(el) {
       for (let n = el.firstChild; n; n = n.nextSibling) {
@@ -5102,7 +5164,9 @@ const MathSupport = (() => {
             cur = skipSyntax(md, cur, '[', /\[[ xX]\]/y, 40);
           } else if (n.namespaceURI === HTML_NS) {
             if (n.tagName === 'IMG') cur = skipSyntax(md, cur, '![', IMG_SRC_RE, 8);
+            const tableFrom = cur;
             walk(n);
+            if (n.tagName === 'TABLE') mapEmptyCells(md, n, tableFrom, cells);
             if (n.tagName === 'A') {
               cur = skipSyntax(md, cur, ']', LINK_TAIL_RE, 8);
               if (!n.title) n.title = (navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl') + '+click to open';
@@ -5111,7 +5175,7 @@ const MathSupport = (() => {
         }
       }
     })(previewBox);
-    return { md, items, byNode };
+    return { md, items, byNode, cells };
   }
 
   function setupPreviewEditing(md) {
@@ -5284,12 +5348,21 @@ const MathSupport = (() => {
   function insertInPreview(r, text) {
     text = text.replace(/\r\n?/g, '\n');
     const chars = charsInRange(r);
+    const cell = !chars.length && emptyCellSpot(r.startContainer);
+    if (cell) { typeInEmptyCell(cell, text, r.startContainer); return; }
     const pos = chars.length ? chars[0].s : pointToSrc(r.startContainer, r.startOffset);
     if (pos == null) { cantEditHere(); return; }
     const out = escapeTyped(text, pos, elOf(chars.length ? chars[0].node : r.startContainer));
     if (chars.length) { replaceChars(chars, out); return; }
     if (!out) return;
     if (!applyPreviewEdit(pos, pos, out, pos + out.length)) placeCaretNear(pos + out.length);
+  }
+
+  function typeInEmptyCell(spot, text, ctx) {
+    const out = escapeTyped(text, spot.src, elOf(ctx));
+    if (!out) return;
+    const caret = spot.src + spot.pre.length + out.length;
+    if (!applyPreviewEdit(spot.src, spot.src, spot.pre + out + spot.post, caret)) placeCaretNear(caret);
   }
 
   // One character next to a collapsed caret (only needed when the browser
@@ -5456,6 +5529,7 @@ const MathSupport = (() => {
     const r = sel.getRangeAt(0), chars = charsInRange(r);
     composing = {
       chars,
+      cell: !chars.length && emptyCellSpot(r.startContainer),
       pos: chars.length ? chars[0].s : pointToSrc(r.startContainer, r.startOffset),
       ctx: elOf(chars.length ? chars[0].node : r.startContainer),
     };
@@ -5463,6 +5537,7 @@ const MathSupport = (() => {
   previewBox.addEventListener('compositionend', ev => {
     const c = composing;
     composing = null;
+    if (c && c.cell && srcMap && ev.data) { typeInEmptyCell(c.cell, ev.data, c.ctx); return; }
     if (!c || c.pos == null || !srcMap || !ev.data) { afterPreviewEdit(); return; }
     const out = escapeTyped(ev.data, c.pos, c.ctx);
     if (c.chars.length) replaceChars(c.chars, out);
