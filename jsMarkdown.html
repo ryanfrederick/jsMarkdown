@@ -147,6 +147,8 @@
     .btn-pdf svg { width: 16px; height: 16px; }
     .btn-pdf:hover { background: #b91c1c; }
     .btn-pdf:disabled { opacity: 0.7; cursor: wait; }
+    .btn-md { background: var(--accent); margin-right: 6px; }
+    .btn-md:hover { background: var(--accent-dark); }
     .btn-pdf.done { background: #059669; }
 
     /* View switch (segmented) */
@@ -512,6 +514,7 @@
       <button data-view="split" aria-pressed="false" title="Edit with live preview"><i data-icon="split"></i><span>Split</span></button>
       <button data-view="preview" aria-pressed="false" title="Preview only"><i data-icon="eye"></i><span>Preview</span></button>
     </div>
+    <button class="btn-pdf btn-md" id="md-btn" data-cmd="saveMd" title="Save the document as a Markdown (.md) file (Ctrl+S)"><i data-icon="save"></i>Download Markdown</button>
     <button class="btn-pdf" id="pdf-btn" data-cmd="pdf"><i data-icon="download"></i>Download PDF</button>
   </div>
 
@@ -5701,6 +5704,13 @@ const MathSupport = (() => {
   function saveMarkdown() {
     const name = safeName(docTitle()) || 'document';
     saveFile(new TextEncoder().encode(ta.value), name + '.md', 'text/markdown;charset=utf-8');
+    const btn = document.getElementById('md-btn');
+    if (btn && !btn.classList.contains('done')) {
+      const label = btn.innerHTML;
+      btn.textContent = '✅ Markdown saved';
+      btn.classList.add('done');
+      setTimeout(() => { btn.innerHTML = label; btn.classList.remove('done'); }, 2600);
+    }
   }
 
   function copyMarkdown() {
