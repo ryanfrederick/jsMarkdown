@@ -5691,6 +5691,31 @@ const MathSupport = (() => {
   });
   ['dragstart', 'drop'].forEach(t => previewBox.addEventListener(t, ev => ev.preventDefault()));
 
+  // Tab / Shift+Tab in a table cell moves to the next / previous cell,
+  // wrapping to the start of the next row (or end of the previous one)
+  function caretToCell(cell) {
+    const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT, {
+      acceptNode: n => n.parentNode.closest('[contenteditable="false"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    let last = null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) last = n;
+    if (last) setCaret(last, last.data.length);
+    else setCaret(cell, cell.childNodes.length);
+    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  previewBox.addEventListener('keydown', ev => {
+    if (ev.key !== 'Tab' || ev.ctrlKey || ev.metaKey || ev.altKey || !srcMap) return;
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    const cell = elOf(sel.getRangeAt(0).startContainer).closest('td, th');
+    if (!cell || !previewBox.contains(cell)) return;
+    ev.preventDefault();
+    const table = cell.closest('table');
+    const cells = [...table.querySelectorAll('th, td')].filter(c => c.closest('table') === table);
+    const next = cells[cells.indexOf(cell) + (ev.shiftKey ? -1 : 1)];
+    if (next) caretToCell(next);
+  });
+
   previewBox.addEventListener('keydown', ev => {
     if (!srcMap || !(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
     const k = ev.key.toLowerCase();
