@@ -5074,7 +5074,8 @@ const MathSupport = (() => {
   // Empty table cells have no text to line up, so find where their text would
   // go in the source: between the cell's pipes, or after the end of a row that
   // has fewer cells than the header. Result: Map cell → { src, pre, post }
-  // (pre / post: pipes and spaces to add around the typed text).
+  // (pre / post: pipes and spaces to add around the typed text; from / to: the
+  // cell's extent in the source, if it has one).
   const TABLE_DELIM_RE = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
   function mapEmptyCells(md, table, from, cells) {
     const lines = [];
@@ -5118,7 +5119,7 @@ const MathSupport = (() => {
         if (k < segs.length) {
           const [x, y] = segs[k];
           if (/\S/.test(md.slice(x, y))) return;          // source holds something that shows no text
-          spot = { src: x < y ? x + 1 : x, pre: x < y ? '' : ' ', post: y - x > 1 ? '' : ' ' };
+          spot = { src: x < y ? x + 1 : x, pre: x < y ? '' : ' ', post: y - x > 1 ? '' : ' ', from: x, to: y };
         } else {
           const gap = ' |'.repeat(k - segs.length);
           spot = trail ? { src: b, pre: gap + ' ', post: ' |' } : { src: b, pre: gap + ' | ', post: '' };
@@ -5250,8 +5251,29 @@ const MathSupport = (() => {
     sel.removeAllRanges();
     sel.addRange(r);
   }
+  // Markdown drops spaces at the end of a table cell, heading or list item, so a
+  // space just typed there is missing from the redrawn preview. Put it back (as
+  // a no-break space, which stays visible) so the caret can go after it.
+  function restoreSpaces(p) {
+    const { md, byNode } = srcMap;
+    let q = p;
+    while (q > 0 && /[ \t]/.test(md[q - 1])) q--;
+    const pt = q < p ? srcToPoint(q) : null;
+    if (!pt || !pt.offset) return null;
+    const it = byNode.get(pt.node), at = Array.from({ length: p - q }, (_, k) => q + k);
+    pt.node.insertData(pt.offset, '\u00a0'.repeat(p - q));
+    it.s.splice(pt.offset, 0, ...at);
+    it.e.splice(pt.offset, 0, ...at.map(x => x + 1));
+    return { node: pt.node, offset: pt.offset + p - q };
+  }
+  function emptyCellPoint(p) {
+    for (const [cell, spot] of srcMap.cells) {
+      if (spot.from <= p && p <= spot.to) return { node: cell, offset: 0 };
+    }
+    return null;
+  }
   function placeCaret(p) {
-    const pt = srcMap && srcToPoint(p);
+    const pt = srcMap && (srcToPoint(p) || restoreSpaces(p) || emptyCellPoint(p));
     if (pt) setCaret(pt.node, pt.offset);
     return !!pt;
   }
@@ -5363,7 +5385,7 @@ const MathSupport = (() => {
 
   function typeInEmptyCell(spot, text, ctx) {
     const out = escapeTyped(text, spot.src, elOf(ctx));
-    if (!out) return;
+    if (!out.trim()) return;                         // only spaces: the cell would still be empty
     const caret = spot.src + spot.pre.length + out.length;
     if (!applyPreviewEdit(spot.src, spot.src, spot.pre + out + spot.post, caret)) placeCaretNear(caret);
   }
