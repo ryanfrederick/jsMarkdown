@@ -4,6 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>jsMarkdown</title>
+  <script>
+    // Apply the saved colour theme before the page is drawn, so it never flashes light.
+    try {
+      var t = localStorage.getItem('jsMarkdown.theme');
+      if (t === 'dark' || (t == null && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches))
+        document.documentElement.dataset.theme = 'dark';
+    } catch (e) {}
+  </script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -311,6 +319,65 @@
     }
     .dlg-note { margin-top: 12px; font-size: 0.82rem; color: var(--muted); }
 
+    /* ── Dark mode ── */
+    .theme-btn .i-sun { display: none; }
+    html[data-theme="dark"] .theme-btn .i-sun { display: inline; }
+    html[data-theme="dark"] .theme-btn .i-moon { display: none; }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --accent: #60a5fa;
+      --accent-dark: #93c5fd;
+      --ink: #e2e8f0;
+      --ink-2: #b6c2d2;
+      --muted: #8b9bb0;
+      --line: #2c3a4f;
+      --soft: #1e293b;
+      --bg: #0b1120;
+    }
+    html[data-theme="dark"] body { color: #cbd5e1; }
+    html[data-theme="dark"] .shell { background: #111827; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4); }
+    html[data-theme="dark"] .brand-mark { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+    html[data-theme="dark"] .dropdown { background: #172033; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+    html[data-theme="dark"] .mi:hover, html[data-theme="dark"] .mi:focus-visible { background: #1e3a5f; }
+    html[data-theme="dark"] .mi .kbd { color: #6b7c93; }
+    html[data-theme="dark"] .mi .h-sample[style*="color"] { color: var(--muted) !important; }
+    html[data-theme="dark"] .doc-title:focus { background: #0f172a; box-shadow: 0 0 0 2px #1e3a5f; }
+    html[data-theme="dark"] .toolbar,
+    html[data-theme="dark"] .statusbar { background: #0f172a; }
+    html[data-theme="dark"] .tb.active, html[data-theme="dark"] .open > .tb { background: #1e3a5f; border-color: #2b4f7e; }
+    html[data-theme="dark"] .btn-md { background: #2563eb; color: #fff; }
+    html[data-theme="dark"] .btn-md:hover { background: #1d4ed8; }
+    html[data-theme="dark"] .seg button[aria-pressed="true"] { background: #334155; box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
+    html[data-theme="dark"] .grid-cells span { background: #0f172a; border-color: #475569; }
+    html[data-theme="dark"] .grid-cells span.on { background: #1e3a5f; border-color: var(--accent); }
+    html[data-theme="dark"] [data-tip]:hover::after { background: #e2e8f0; color: #0f172a; }
+    html[data-theme="dark"] #editor { background: #111827; }
+    html[data-theme="dark"] #editor::placeholder { color: #64748b; }
+    html[data-theme="dark"] #preview-wrap { background: #0f172a; }
+    html[data-theme="dark"] .md-preview { background: #111827; color: #e2e8f0; }
+    html[data-theme="dark"] .md-preview h1, html[data-theme="dark"] .md-preview h2,
+    html[data-theme="dark"] .md-preview h3, html[data-theme="dark"] .md-preview h4,
+    html[data-theme="dark"] .md-preview h5 { color: #f1f5f9; }
+    html[data-theme="dark"] .md-preview h1 { border-bottom-color: #3b82f6; }
+    html[data-theme="dark"] .md-preview h2 { border-bottom-color: #334155; }
+    html[data-theme="dark"] .md-preview h6,
+    html[data-theme="dark"] .md-preview del { color: #94a3b8; }
+    html[data-theme="dark"] .md-preview a { color: #93c5fd; }
+    html[data-theme="dark"] .md-preview hr { border-top-color: #334155; }
+    html[data-theme="dark"] .md-preview blockquote { border-left-color: #475569; color: #b6c2d2; }
+    html[data-theme="dark"] .md-preview code,
+    html[data-theme="dark"] .md-preview pre,
+    html[data-theme="dark"] .md-preview th { background: #1e293b; }
+    html[data-theme="dark"] .md-preview pre code { background: none; }
+    html[data-theme="dark"] .md-preview th, html[data-theme="dark"] .md-preview td { border-color: #475569; }
+    html[data-theme="dark"] .md-preview .md-empty { color: #64748b; }
+    html[data-theme="dark"] .md-preview .math-raw { color: #fca5a5; background: #3b1219; }
+    html[data-theme="dark"] .md-preview [data-mjx-error] { fill: #fca5a5; }
+    html[data-theme="dark"] dialog { background: #172033; color: #cbd5e1; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); }
+    html[data-theme="dark"] dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+    html[data-theme="dark"] kbd { border-color: #475569; }
+
     /* ── Responsive ── */
     @media (max-width: 760px) {
       .app { padding: 0; }
@@ -422,6 +489,8 @@
           <button class="mi" data-cmd="viewEdit" data-view="edit"><i data-icon="pencil"></i>Edit only</button>
           <button class="mi" data-cmd="viewSplit" data-view="split"><i data-icon="split"></i>Edit + live preview</button>
           <button class="mi" data-cmd="viewPreview" data-view="preview"><i data-icon="eye"></i>Preview only</button>
+          <div class="sep"></div>
+          <button class="mi" data-cmd="darkMode" id="dark-mi"><i data-icon="moon"></i>Dark mode<span class="kbd">Ctrl+Shift+L</span></button>
         </div>
       </div>
 
@@ -509,6 +578,8 @@
 
     <span class="tb-spacer"></span>
 
+    <button class="tb theme-btn" id="theme-btn" data-cmd="darkMode" data-tip="Dark mode (Ctrl+Shift+L)" aria-label="Dark mode" aria-pressed="false"><i data-icon="moon" class="i-moon"></i><i data-icon="sun" class="i-sun"></i></button>
+
     <div class="seg" role="group" aria-label="View">
       <button data-view="edit" aria-pressed="false" title="Edit only"><i data-icon="pencil"></i><span>Edit</span></button>
       <button data-view="split" aria-pressed="false" title="Edit with live preview"><i data-icon="split"></i><span>Split</span></button>
@@ -564,6 +635,7 @@
       <tr><td>New line inside a collapsible section (adds <code>&lt;br&gt;</code>)</td><td><kbd>Enter</kbd></td></tr>
       <tr><td>Indent / outdent list item</td><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td></tr>
       <tr><td>Line break inside a paragraph</td><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td></tr>
+      <tr><td>Dark mode on / off (remembered in this browser)</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>L</kbd></td></tr>
       <tr><td>Save as Markdown / Open file</td><td><kbd>Ctrl</kbd>+<kbd>S</kbd> / <kbd>Ctrl</kbd>+<kbd>O</kbd></td></tr>
       <tr><td>Leave the text box (keyboard users)</td><td><kbd>Esc</kbd> then <kbd>Tab</kbd></td></tr>
     </table>
@@ -3910,6 +3982,8 @@ const MathSupport = (() => {
 
   // ── Icons (inline SVG, 24×24 stroke icons) ─────────
   const ICONS = {
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
     bold: '<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>',
     italic: '<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>',
     underline: '<path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" x2="20" y1="20" y2="20"/>',
@@ -3972,6 +4046,7 @@ const MathSupport = (() => {
   const STORE_KEY = 'jsMarkdown.document';
   const VIEW_KEY = 'jsMarkdown.view';
   const TITLE_KEY = 'jsMarkdown.title';
+  const THEME_KEY = 'jsMarkdown.theme';
 
   // ═════════════════════════════════════════════════
   //  CORE EDIT PRIMITIVE
@@ -4709,6 +4784,7 @@ const MathSupport = (() => {
     viewEdit: () => setView('edit'),
     viewSplit: () => setView('split'),
     viewPreview: () => setView('preview'),
+    darkMode: () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true),
     help: () => document.getElementById('help-dlg').showModal(),
     mathInline: insertInlineMath,
     mathBlock: insertDisplayMath,
@@ -4887,6 +4963,12 @@ const MathSupport = (() => {
     if (k === 's') { ev.preventDefault(); run('saveMd'); }
     if (k === 'o') { ev.preventDefault(); run('open'); }
   });
+  // Ctrl+Shift+L toggles dark mode from anywhere (text box, preview, title)
+  document.addEventListener('keydown', ev => {
+    if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && !ev.altKey && ev.code === 'KeyL') {
+      ev.preventDefault(); ev.stopPropagation(); run('darkMode');
+    }
+  }, true);
 
   // ═════════════════════════════════════════════════
   //  VIEW, PREVIEW, STATUS, AUTOSAVE
@@ -4895,6 +4977,20 @@ const MathSupport = (() => {
   const ws = document.getElementById('workspace');
   const editPane = document.getElementById('edit-pane');
   const previewPane = document.getElementById('preview-pane');
+
+  // Dark mode: the choice is remembered in this browser. Until the user picks one,
+  // the system's light/dark setting is followed.
+  function setTheme(t, remember) {
+    const dark = t === 'dark';
+    if (dark) document.documentElement.dataset.theme = 'dark';
+    else delete document.documentElement.dataset.theme;
+    document.getElementById('dark-mi').classList.toggle('checked', dark);
+    const btn = document.getElementById('theme-btn');
+    btn.setAttribute('aria-pressed', String(dark));
+    btn.dataset.tip = (dark ? 'Light mode' : 'Dark mode') + ' (Ctrl+Shift+L)';
+    btn.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    if (remember) try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+  }
 
   function setView(v) {
     view = v;
@@ -5848,6 +5944,14 @@ Code blocks keep their spacing exactly.
     titleInput.value = localStorage.getItem(TITLE_KEY) || '';
   } catch (e) {}
   ta.value = saved != null ? saved : SAMPLE;
+  setTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false);
+  if (window.matchMedia) {
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
+      let chosen = null;
+      try { chosen = localStorage.getItem(THEME_KEY); } catch (err) {}
+      if (chosen == null) setTheme(e.matches ? 'dark' : 'light', false);
+    });
+  }
   setView(['edit', 'split', 'preview'].includes(savedView) ? savedView : (window.innerWidth < 760 ? 'edit' : 'split'));
   updateStatus();
   renderPreview();
