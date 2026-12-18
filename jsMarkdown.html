@@ -240,7 +240,10 @@
     .md-preview[contenteditable="true"] .ce-off,
     .md-preview[contenteditable="true"] .math-inline,
     .md-preview[contenteditable="true"] .math-display,
-    .md-preview[contenteditable="true"] .math-block { cursor: default; }
+    .md-preview[contenteditable="true"] .math-block,
+    .md-preview[contenteditable="true"] img,
+    .md-preview[contenteditable="true"] hr { cursor: default; }
+    .md-preview[contenteditable="true"] a[href] { cursor: pointer; }
     /* the editor pane, moved off-screen for a moment when the preview edits it in Preview-only view */
     .pane.offstage { position: fixed; left: -10000px; top: 0; width: 400px; height: 300px; }
     .md-preview a { color: #1d4ed8; }
@@ -668,7 +671,7 @@
       You can also click into the preview and change the words there. Only the text changes; the Markdown
       around it (<code>**</code>, <code>#</code>, links …) stays as it is, and characters such as <code>*</code>
       are typed as plain characters. Formulas and formatting are changed in the Markdown text.
-      <kbd>Ctrl</kbd>+click a link in the preview to open it.
+      Click a link in the preview to open it. To change a link's words, move the cursor into it with the arrow keys.
     </p>
   </div>
 </dialog>
@@ -5023,6 +5026,11 @@ const MathSupport = (() => {
     const openDetails = Array.from(previewBox.querySelectorAll('details'), d => d.open);
     previewBox.innerHTML = sanitizeHTML(marked.parse(md, { gfm: true, breaks: false }));
     previewBox.querySelectorAll('details').forEach((d, i) => { if (openDetails[i]) d.open = true; });
+    // Show an image's alt text as its tooltip, unless the Markdown gave it a title
+    previewBox.querySelectorAll('img').forEach(img => {
+      const alt = (img.getAttribute('alt') || '').trim();
+      if (alt && !img.getAttribute('title')) img.title = alt;
+    });
     enableTaskCheckboxes(md);
     setupPreviewEditing(md);
   }
@@ -5731,10 +5739,13 @@ const MathSupport = (() => {
     ev.preventDefault();
     sum.parentNode.open = !sum.parentNode.open;
   });
-  // Links can't be followed by a plain click while the text is editable
+  // Editable text doesn't follow links, so a click on one opens it here.
+  // A drag that selects text inside the link is left alone, so it can still be edited.
   previewBox.addEventListener('click', ev => {
     const a = ev.target.closest && ev.target.closest('a[href]');
-    if (!a || !(ev.ctrlKey || ev.metaKey)) return;
+    if (!a || ev.button !== 0 || ev.shiftKey || ev.altKey) return;
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && a.contains(sel.anchorNode)) return;
     ev.preventDefault();
     const href = a.getAttribute('href');
     if (href.startsWith('#')) {
